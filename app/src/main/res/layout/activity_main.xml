@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F7FA"
+    android:background="#0B1120"
     android:fillViewport="true">
 
     <LinearLayout
@@ -11,178 +12,273 @@
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="20dp">
 
-        <!-- Titlu aplicație -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="FocusDesk"
-            android:textColor="#1E293B"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:text="Smart Office &amp; Study Companion"
-            android:textColor="#64748B"
-            android:textSize="14sp" />
-
-        <!-- Buton pentru acordarea permisiunii Do Not Disturb -->
-        <Button
-            android:id="@+id/btnDndPermission"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:backgroundTint="#EF4444"
-            android:text="Acordă permisiune Do Not Disturb"
-            android:textColor="#FFFFFF" />
-
-        <!-- Card Cronometru (Modul Face Down) -->
+        <!-- Bara de sus: Salut utilizator + Buton Logout -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:background="#FFFFFF"
-            android:elevation="4dp"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="20dp">
+            android:layout_marginBottom="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/tvFocusStatus"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="MOD ACTIV (Telefon ridicat)"
-                android:textColor="#0284C7"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tvTimer"
+                <TextView
+                    android:id="@+id/tvWelcomeUser"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Salut, Utilizator!"
+                    android:textColor="#F8FAFC"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvUserRoleBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Profil: Student • Prag lumină: 50 lux"
+                    android:textColor="#38BDF8"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLogout"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginVertical="8dp"
-                android:text="00:10"
-                android:textColor="#0F172A"
-                android:textSize="54sp"
-                android:textStyle="bold" />
+                android:layout_height="40dp"
+                android:text="Ieșire"
+                android:textAllCaps="false"
+                android:textColor="#94A3B8"
+                android:textSize="12sp"
+                app:cornerRadius="10dp"
+                app:strokeColor="#334155" />
+        </LinearLayout>
 
-            <!-- Buton oprire alarmă -->
-            <Button
-                android:id="@+id/btnStopAlarm"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:backgroundTint="#DC2626"
-                android:text="🔇 Oprește alarma"
-                android:textColor="#FFFFFF"
-                android:visibility="gone" />
+        <!-- Buton permisiune Do Not Disturb -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnDndPermission"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginBottom="16dp"
+            android:text="Acordă permisiune Do Not Disturb"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:backgroundTint="#EF4444"
+            app:cornerRadius="12dp" />
 
-            <!-- Butoane setare durată și sunet -->
+        <!-- Card Principal Cronometru (Modul Face Down + Cerc Progres) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="#1E293B"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="6dp"
+            app:strokeColor="#334155"
+            app:strokeWidth="1dp">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
                 android:gravity="center"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:padding="20dp">
 
-                <Button
-                    android:id="@+id/btnSetDuration"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvFocusStatus"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#0284C7"
-                    android:text="⏱️ Durată"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp" />
+                    android:gravity="center"
+                    android:text="SESIUNE NEINIȚIATĂ (Așteaptă start)"
+                    android:textColor="#94A3B8"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-                <Button
-                    android:id="@+id/btnSelectSound"
-                    android:layout_width="0dp"
+                <!-- Cerc de progres + Cronometru suprapus în centru -->
+                <FrameLayout
+                    android:layout_width="190dp"
+                    android:layout_height="190dp"
+                    android:layout_marginVertical="14dp">
+
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/circularTimerProgress"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_gravity="center"
+                        android:max="1000"
+                        android:progress="1000"
+                        app:indicatorColor="#38BDF8"
+                        app:indicatorSize="180dp"
+                        app:trackColor="#0F172A"
+                        app:trackCornerRadius="8dp"
+                        app:trackThickness="10dp" />
+
+                    <TextView
+                        android:id="@+id/tvTimer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:text="00:10"
+                        android:textColor="#F8FAFC"
+                        android:textSize="40sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+
+                <!-- Buton oprire alarmă -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnStopAlarm"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#475569"
-                    android:text="🔔 Sunet"
+                    android:layout_marginBottom="10dp"
+                    android:text="🔇 Oprește alarma"
+                    android:textAllCaps="false"
                     android:textColor="#FFFFFF"
-                    android:textSize="13sp" />
+                    android:visibility="gone"
+                    app:backgroundTint="#DC2626"
+                    app:cornerRadius="12dp" />
+
+                <!-- Buton Armare / Pregătire Sesiune -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnArmSession"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="▶️ Pregătește sesiunea de focus"
+                    android:textAllCaps="false"
+                    android:textColor="#0F172A"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#22C55E"
+                    app:cornerRadius="12dp" />
+
+                <!-- Butoane Durată și Sunet -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSetDuration"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="⏱️ Durată"
+                        android:textAllCaps="false"
+                        android:textColor="#0F172A"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#38BDF8"
+                        app:cornerRadius="12dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSelectSound"
+                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="🔔 Sunet"
+                        android:textAllCaps="false"
+                        android:textColor="#E2E8F0"
+                        android:textSize="13sp"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="#475569" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvSelectedSound"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="Sunet finalizare: Implicit (Notificare)"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp"
+                    android:textStyle="italic" />
+
+                <TextView
+                    android:id="@+id/tvHintText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="Configurează durata dorită și apasă „Pregătește sesiunea” înainte de a lăsa telefonul pe masă."
+                    android:textColor="#CBD5E1"
+                    android:textSize="12sp" />
+
+                <!-- Buton deschidere Ecran Statistici & CRUD -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenStats"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="14dp"
+                    android:text="📊 Jurnal Sesiuni &amp; CRUD (0)"
+                    android:textAllCaps="false"
+                    android:textColor="#F8FAFC"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#0F172A"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="#38BDF8"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-            <TextView
-                android:id="@+id/tvSelectedSound"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:text="Sunet finalizare: Implicit (Notificare)"
-                android:textColor="#475569"
-                android:textSize="12sp"
-                android:textStyle="italic" />
-
-            <TextView
-                android:id="@+id/tvHintText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="Așază telefonul cu ecranul în jos pe birou pentru a porni sesiunea de focus."
-                android:textColor="#64748B"
-                android:textSize="13sp" />
-
-            <!-- Buton navigare către Ecranul 2 (Statistici & Istoric) -->
-            <Button
-                android:id="@+id/btnOpenStats"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:backgroundTint="#1E293B"
-                android:text="📊 Statistici &amp; Istoric (0 sesiuni)"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- Card Asistent Lumină (Sănătatea Ochilor) -->
-        <LinearLayout
+        <!-- Card Asistent Lumină Ambientală -->
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#FFFFFF"
-            android:elevation="4dp"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="20dp">
+            app:cardBackgroundColor="#1E293B"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="6dp"
+            app:strokeColor="#334155"
+            app:strokeWidth="1dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="ASISTENT LUMINĂ AMBIENTALĂ"
-                android:textColor="#64748B"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvLuxValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginVertical="8dp"
-                android:text="-- lux"
-                android:textColor="#0F172A"
-                android:textSize="32sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvLightStatus"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="Se monitorizează lumina ambientală..."
-                android:textColor="#16A34A"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ASISTENT LUMINĂ AMBIENTALĂ"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvLuxValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="6dp"
+                    android:text="-- lux"
+                    android:textColor="#F8FAFC"
+                    android:textSize="30sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvLightStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="Se monitorizează lumina ambientală..."
+                    android:textColor="#22C55E"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>
 </ScrollView>

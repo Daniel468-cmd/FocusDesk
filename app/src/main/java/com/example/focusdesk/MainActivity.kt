@@ -25,7 +25,6 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.TextView
@@ -36,17 +35,27 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import java.util.Locale
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
+    private lateinit var dbHelper: DatabaseHelper
+    private var currentUser: UserProfile? = null
+
     // Componente UI
-    private lateinit var btnDndPermission: Button
-    private lateinit var btnStopAlarm: Button
-    private lateinit var btnSetDuration: Button
-    private lateinit var btnSelectSound: Button
-    private lateinit var btnOpenStats: Button
+    private lateinit var tvWelcomeUser: TextView
+    private lateinit var tvUserRoleBadge: TextView
+    private lateinit var btnLogout: MaterialButton
+    private lateinit var btnDndPermission: MaterialButton
+    private lateinit var btnArmSession: MaterialButton
+    private lateinit var btnStopAlarm: MaterialButton
+    private lateinit var btnSetDuration: MaterialButton
+    private lateinit var btnSelectSound: MaterialButton
+    private lateinit var btnOpenStats: MaterialButton
     private lateinit var tvFocusStatus: TextView
+    private lateinit var circularTimerProgress: CircularProgressIndicator
     private lateinit var tvTimer: TextView
     private lateinit var tvSelectedSound: TextView
     private lateinit var tvHintText: TextView
@@ -59,7 +68,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var lightSensor: Sensor? = null
     private lateinit var notificationManager: NotificationManager
 
-    // Variabile de stare (Senzori & Timer cu Pauză)
+    // Variabile de stare (resetate complet la fiecare logare)
+    private var isSessionArmed = false
     private var isPhoneFaceDown = false
     private var isLowLight: Boolean? = null
     private var isTimerRunning = false
@@ -67,13 +77,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var countDownTimer: CountDownTimer? = null
     private var activeRingtone: Ringtone? = null
 
-    // Durata configurată și timpul rămas (pentru reluare după pauză)
-    private var focusDurationMs: Long = 10 * 1000L // Implicit: 10 secunde
+    // Durată și prag lumină personalizate din cont
+    private var focusDurationMs: Long = 10 * 1000L
     private var remainingTimeMs: Long = focusDurationMs
+    private var lowLightThreshold: Float = 50f
     private var selectedSoundUri: Uri? = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
-    // Constante configurabile
-    private val LOW_LIGHT_THRESHOLD = 50f
     private val CHANNEL_ID = "focusdesk_alerts_channel"
 
     private val ringtonePickerLauncher = registerForActivityResult(
@@ -102,23 +111,46 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // Inițializare elemente UI
+        dbHelper = DatabaseHelper(this)
+        val prefs = getSharedPreferences("focusdesk_prefs", Context.MODE_PRIVATE)
+        val userId = intent.getLongExtra("USER_ID", prefs.getLong("active_user_id", -1L))
+        currentUser = dbHelper.getUserById(userId)
+
+        if (currentUser == null) {
+            startActivity(Intent(this, AuthActivity::class.java))
+            finish()
+            return
+        }
+
+        // Inițializare UI
+        tvWelcomeUser = findViewById(R.id.tvWelcomeUser)
+        tvUserRoleBadge = findViewById(R.id.tvUserRoleBadge)
+        btnLogout = findViewById(R.id.btnLogout)
         btnDndPermission = findViewById(R.id.btnDndPermission)
+        btnArmSession = findViewById(R.id.btnArmSession)
         btnStopAlarm = findViewById(R.id.btnStopAlarm)
         btnSetDuration = findViewById(R.id.btnSetDuration)
         btnSelectSound = findViewById(R.id.btnSelectSound)
         btnOpenStats = findViewById(R.id.btnOpenStats)
         tvFocusStatus = findViewById(R.id.tvFocusStatus)
+        circularTimerProgress = findViewById(R.id.circularTimerProgress)
         tvTimer = findViewById(R.id.tvTimer)
         tvSelectedSound = findViewById(R.id.tvSelectedSound)
         tvHintText = findViewById(R.id.tvHintText)
         tvLuxValue = findViewById(R.id.tvLuxValue)
         tvLightStatus = findViewById(R.id.tvLightStatus)
 
-        remainingTimeMs = focusDurationMs
-        tvTimer.text = formatTime(remainingTimeMs)
+        // Încărcăm setările profilului și resetăm complet starea sesiunii
+        currentUser?.let { user ->
+            tvWelcomeUser.text = "Salut, ${user.fullName}!"
+            lowLightThreshold = user.luxThreshold
+            focusDurationMs = user.preferredDurationSec * 1000L
+            tvUserRoleBadge.text = "Profil: ${user.role} • Prag lumină: ${lowLightThreshold.toInt()} lux"
+        }
 
-        // Inițializare servicii sistem și senzori
+        resetTimerStateToIdle()
+
+        // Inițializare servicii și senzori
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         proximitySensor = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
@@ -127,32 +159,90 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         createNotificationChannel()
         requestNotificationPermissionIfNeeded()
 
-        btnDndPermission.setOnClickListener {
-            val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-            startActivity(intent)
-        }
-
-        btnStopAlarm.setOnClickListener {
+        btnLogout.setOnClickListener {
+            countDownTimer?.cancel()
             stopCompletionSound()
+            setDoNotDisturb(false)
+            prefs.edit().remove("active_user_id").apply()
+            startActivity(Intent(this, AuthActivity::class.java))
+            finish()
         }
 
+        btnArmSession.setOnClickListener {
+            if (!isSessionArmed) {
+                armFocusSession()
+            } else {
+                cancelArmedSession()
+            }
+        }
+
+        btnDndPermission.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        }
+
+        btnStopAlarm.setOnClickListener { stopCompletionSound() }
         btnSetDuration.setOnClickListener { showDurationPickerDialog() }
         tvTimer.setOnClickListener { showDurationPickerDialog() }
-
         btnSelectSound.setOnClickListener { openSoundPicker() }
 
-        // Deschidere Ecran 2 (Statistici & Istoric)
         btnOpenStats.setOnClickListener {
-            val intent = Intent(this, StatsActivity::class.java)
+            val intent = Intent(this, StatsActivity::class.java).apply {
+                putExtra("USER_ID", currentUser!!.id)
+            }
             startActivity(intent)
         }
 
-        if (proximitySensor == null) {
-            tvFocusStatus.text = "Senzor proximitate indisponibil"
+        if (proximitySensor == null) tvFocusStatus.text = "Senzor proximitate indisponibil"
+        if (lightSensor == null) tvLightStatus.text = "Senzor lumină indisponibil"
+    }
+
+    // Resetează cronometrul și dezactivează pornirea automată până la crearea explicită a sesiunii
+    private fun resetTimerStateToIdle() {
+        countDownTimer?.cancel()
+        isSessionArmed = false
+        isTimerRunning = false
+        isSessionPaused = false
+        remainingTimeMs = focusDurationMs
+
+        tvTimer.text = formatTime(focusDurationMs)
+        circularTimerProgress.progress = 1000
+        circularTimerProgress.setIndicatorColor(Color.parseColor("#38BDF8"))
+
+        tvFocusStatus.text = "SESIUNE NEINIȚIATĂ (Așteaptă start)"
+        tvFocusStatus.setTextColor(Color.parseColor("#94A3B8"))
+        tvHintText.text = "Configurează durata dorită și apasă „Pregătește sesiunea” înainte de a lăsa telefonul pe masă."
+
+        btnArmSession.text = "▶️ Pregătește sesiunea de focus"
+        btnArmSession.setBackgroundColor(Color.parseColor("#22C55E"))
+    }
+
+    private fun armFocusSession() {
+        stopCompletionSound()
+        isSessionArmed = true
+        isSessionPaused = false
+        remainingTimeMs = focusDurationMs
+
+        tvTimer.text = formatTime(focusDurationMs)
+        circularTimerProgress.progress = 1000
+        circularTimerProgress.setIndicatorColor(Color.parseColor("#F59E0B"))
+
+        btnArmSession.text = "✖️ Anulează pregătirea sesiunii"
+        btnArmSession.setBackgroundColor(Color.parseColor("#64748B"))
+
+        if (isPhoneFaceDown) {
+            // Dacă telefonul este deja cu fața în jos în momentul apăsării, pornim imediat
+            startOrResumeFocusMode()
+        } else {
+            tvFocusStatus.text = "⏳ PREGĂTIT! Așază telefonul cu fața în jos"
+            tvFocusStatus.setTextColor(Color.parseColor("#F59E0B"))
+            tvHintText.text = "Sesiunea este creată. Pune telefonul cu ecranul în jos pe birou pentru a porni cronometrul."
         }
-        if (lightSensor == null) {
-            tvLightStatus.text = "Senzor lumină indisponibil"
-        }
+    }
+
+    private fun cancelArmedSession() {
+        setDoNotDisturb(false)
+        resetTimerStateToIdle()
+        Toast.makeText(this, "Sesiunea a fost anulată și resetată.", Toast.LENGTH_SHORT).show()
     }
 
     override fun onResume() {
@@ -180,10 +270,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun updateStatsButtonText() {
-        btnOpenStats.text = "📊 Statistici & Istoric (${SessionRepository.completedCount} sesiuni)"
+        val userId = currentUser?.id ?: return
+        val count = dbHelper.getSessionsForUser(userId).size
+        btnOpenStats.text = "📊 Jurnal Sesiuni & CRUD ($count înregistrări)"
     }
 
-    // --- DIALOG ALEGERE DURATĂ ---
+    // --- DIALOG ALEGERE DURATĂ PERSONALIZATĂ ---
 
     private fun showDurationPickerDialog() {
         if (isTimerRunning) {
@@ -230,7 +322,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         AlertDialog.Builder(this)
             .setTitle("Setează durata sesiunii de focus")
-            .setMessage("Alege durata dorită (minute și secunde):")
+            .setMessage("Alege durata dorită (se salvează automat pentru contul tău):")
             .setView(container)
             .setPositiveButton("Salvează") { _, _ ->
                 val totalSeconds = (minutePicker.value * 60) + secondPicker.value
@@ -238,18 +330,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     Toast.makeText(this, "Durata minimă este de 3 secunde.", Toast.LENGTH_SHORT).show()
                 } else {
                     focusDurationMs = totalSeconds * 1000L
-                    remainingTimeMs = focusDurationMs
-                    isSessionPaused = false
-                    tvTimer.text = formatTime(focusDurationMs)
-                    tvFocusStatus.text = "MOD ACTIV (Telefon ridicat)"
-                    tvFocusStatus.setTextColor(Color.parseColor("#0284C7"))
+                    resetTimerStateToIdle()
+
+                    currentUser?.let {
+                        dbHelper.updateUserPreferredDuration(it.id, totalSeconds)
+                    }
                 }
             }
             .setNegativeButton("Anulează", null)
             .show()
     }
 
-    // --- CONTROL SUNET FINALIZARE ---
+    // --- CONTROL SUNET ---
 
     private fun openSoundPicker() {
         val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
@@ -276,9 +368,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun stopCompletionSound() {
         try {
-            if (activeRingtone?.isPlaying == true) {
-                activeRingtone?.stop()
-            }
+            if (activeRingtone?.isPlaying == true) activeRingtone?.stop()
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
@@ -298,12 +388,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (distance < maxRange) {
                     if (!isPhoneFaceDown) {
                         isPhoneFaceDown = true
-                        startOrResumeFocusMode()
+                        // Pornim cronometrul DOAR dacă utilizatorul a pregătit/creat sesiunea!
+                        if (isSessionArmed) {
+                            startOrResumeFocusMode()
+                        }
                     }
                 } else {
                     if (isPhoneFaceDown) {
                         isPhoneFaceDown = false
-                        handlePhoneLifted()
+                        if (isSessionArmed) {
+                            handlePhoneLifted()
+                        }
                     }
                 }
             }
@@ -312,31 +407,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val lux = event.values[0]
                 tvLuxValue.text = String.format(Locale.getDefault(), "%.0f lux", lux)
 
-                if (isPhoneFaceDown) {
+                if (isPhoneFaceDown && isSessionArmed) {
                     isLowLight = null
-                    tvLightStatus.text = "Monitorizare lumină în pauză (Telefon cu fața în jos)"
-                    tvLightStatus.setTextColor(Color.parseColor("#64748B"))
+                    tvLightStatus.text = "Monitorizare lumină în pauză (Sesiune activă)"
+                    tvLightStatus.setTextColor(Color.parseColor("#94A3B8"))
                     return
                 }
 
-                val currentlyLow = lux < LOW_LIGHT_THRESHOLD
+                val currentlyLow = lux < lowLightThreshold
                 if (currentlyLow) {
                     if (isLowLight != true) {
                         isLowLight = true
-                        tvLightStatus.text = "⚠️ Lumină insuficientă! Aprinde o lampă."
-                        tvLightStatus.setTextColor(Color.parseColor("#DC2626"))
+                        tvLightStatus.text = "⚠️ Lumină sub ${lowLightThreshold.toInt()} lux! Aprinde o lampă."
+                        tvLightStatus.setTextColor(Color.parseColor("#EF4444"))
                         vibratePhone(300)
                         sendSystemNotification(
                             notificationId = 1001,
                             title = "FocusDesk: Lumină insuficientă!",
-                            message = "Este prea întuneric pentru citit/lucru. Aprinde o lampă."
+                            message = "Nivelul luminii a scăzut sub ${lowLightThreshold.toInt()} lux. Aprinde o lampă."
                         )
                     }
                 } else {
                     if (isLowLight != false) {
                         isLowLight = false
                         tvLightStatus.text = "✅ Lumină optimă pentru lucru/studiu"
-                        tvLightStatus.setTextColor(Color.parseColor("#16A34A"))
+                        tvLightStatus.setTextColor(Color.parseColor("#22C55E"))
                     }
                 }
             }
@@ -345,48 +440,56 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    // --- LOGICĂ MOD FOCUS CU PAUZĂ LA RIDICARE PREMATURĂ ---
+    // --- MOD FOCUS CU PROGRES CIRCULAR & PAUZĂ LA RIDICARE ---
 
     private fun startOrResumeFocusMode() {
         stopCompletionSound()
-        tvFocusStatus.text = if (isSessionPaused) {
-            "MOD FOCUS RELUAT (Nu deranja)"
-        } else {
-            "MOD FOCUS ACTIV (Nu deranja)"
-        }
-        tvFocusStatus.setTextColor(Color.parseColor("#16A34A"))
+        tvFocusStatus.text = if (isSessionPaused) "MOD FOCUS RELUAT (Nu deranja)" else "MOD FOCUS ACTIV (Nu deranja)"
+        tvFocusStatus.setTextColor(Color.parseColor("#22C55E"))
+        circularTimerProgress.setIndicatorColor(Color.parseColor("#22C55E"))
         tvHintText.text = "Sesiune în desfășurare. Nu ridica telefonul până la expirarea timpului!"
         setDoNotDisturb(true)
 
         if (!isTimerRunning) {
-            // Dacă pornim o sesiune nouă (nu reluăm una în pauză), folosim durata completă
             if (!isSessionPaused) {
                 remainingTimeMs = focusDurationMs
             }
             isSessionPaused = false
 
-            countDownTimer = object : CountDownTimer(remainingTimeMs, 250) {
+            countDownTimer = object : CountDownTimer(remainingTimeMs, 100) {
                 override fun onTick(millisUntilFinished: Long) {
                     remainingTimeMs = millisUntilFinished
                     tvTimer.text = formatTime(millisUntilFinished)
+                    val progressFraction = ((millisUntilFinished.toFloat() / focusDurationMs.toFloat()) * 1000).toInt()
+                    circularTimerProgress.progress = progressFraction.coerceIn(0, 1000)
                 }
 
                 override fun onFinish() {
                     isTimerRunning = false
                     isSessionPaused = false
+                    isSessionArmed = false // Dezarmăm sesiunea după finalizare
                     remainingTimeMs = focusDurationMs
-                    tvTimer.text = "00:00"
-                    tvFocusStatus.text = "🎉 Sesiune finalizată! (DND dezactivat)"
-                    tvHintText.text = "Felicitări! Ridică telefonul pentru a reseta cronometrul."
 
-                    // 1. Dezactivăm DND
+                    tvTimer.text = "00:00"
+                    circularTimerProgress.progress = 0
+                    tvFocusStatus.text = "🎉 Sesiune finalizată! (DND dezactivat)"
+                    tvHintText.text = "Felicitări! Apasă „Pregătește sesiunea” când vrei să începi o sesiune nouă."
+                    btnArmSession.text = "▶️ Pregătește o nouă sesiune"
+                    btnArmSession.setBackgroundColor(Color.parseColor("#22C55E"))
+
                     setDoNotDisturb(false)
 
-                    // 2. Salvăm sesiunea finalizată în istoric
-                    SessionRepository.addSession(focusDurationMs, completed = true)
-                    updateStatsButtonText()
+                    currentUser?.let { user ->
+                        dbHelper.createSession(
+                            userId = user.id,
+                            title = "Sesiune Focus (${user.role})",
+                            note = "Finalizată fără întreruperi",
+                            durationSec = (focusDurationMs / 1000).toInt(),
+                            completed = true
+                        )
+                        updateStatsButtonText()
+                    }
 
-                    // 3. Feedback auditiv și tactil
                     vibratePhone(500)
                     playCompletionSound()
                 }
@@ -400,21 +503,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         setDoNotDisturb(false)
 
         if (isTimerRunning) {
-            // Cazul 1: Utilizatorul a ridicat telefonul ÎNAINTE de expirarea timpului!
             countDownTimer?.cancel()
             isTimerRunning = false
             isSessionPaused = true
 
-            // Înghețăm cronometrul la timpul rămas și avertizăm utilizatorul
             tvTimer.text = formatTime(remainingTimeMs)
             tvFocusStatus.text = "⚠️ PAUZĂ! Ai ridicat telefonul prea devreme!"
-            tvFocusStatus.setTextColor(Color.parseColor("#DC2626"))
+            tvFocusStatus.setTextColor(Color.parseColor("#EF4444"))
+            circularTimerProgress.setIndicatorColor(Color.parseColor("#EF4444"))
             tvHintText.text = "Pune telefonul din nou cu ecranul în jos pentru a continua de la ${formatTime(remainingTimeMs)}."
 
-            // Înregistrăm întreruperea în statistici
-            SessionRepository.addSession(focusDurationMs - remainingTimeMs, completed = false)
+            currentUser?.let { user ->
+                val elapsedSec = ((focusDurationMs - remainingTimeMs) / 1000).toInt().coerceAtLeast(1)
+                dbHelper.createSession(
+                    userId = user.id,
+                    title = "Sesiune întreruptă",
+                    note = "Telefon ridicat înainte de expirarea timpului",
+                    durationSec = elapsedSec,
+                    completed = false
+                )
+                updateStatsButtonText()
+            }
 
-            // Vibrație dublă de avertisment + notificare Warning
             vibrateWarningPattern()
             sendSystemNotification(
                 notificationId = 1002,
@@ -422,18 +532,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 message = "Ai ridicat telefonul înainte de finalul sesiunii! Pune-l din nou jos pentru a continua."
             )
         } else {
-            // Cazul 2: Sesiunea era deja terminată (sau neîncepută), resetăm curat
-            isSessionPaused = false
-            remainingTimeMs = focusDurationMs
-            tvTimer.text = formatTime(focusDurationMs)
-            tvFocusStatus.text = "MOD ACTIV (Telefon ridicat)"
-            tvFocusStatus.setTextColor(Color.parseColor("#0284C7"))
-            tvHintText.text = "Așază telefonul cu ecranul în jos pe birou pentru a porni sesiunea de focus."
+            // Dacă sesiunea s-a finalizat deja și utilizatorul ridică telefonul, resetăm frumos la starea inițială
+            resetTimerStateToIdle()
         }
     }
 
     private fun formatTime(millis: Long): String {
-        val totalSeconds = (millis + 500) / 1000 // Rotunjire curată la secunda întreagă
+        val totalSeconds = (millis + 500) / 1000
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
         return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
@@ -460,8 +565,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    // --- VIBRAȚII & NOTIFICĂRI ---
-
     private fun vibratePhone(durationMs: Long) {
         val vibrator = getVibrator()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -474,7 +577,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun vibrateWarningPattern() {
         val vibrator = getVibrator()
-        // Pattern: 0ms așteptare, 250ms vibrație, 150ms pauză, 250ms vibrație
         val pattern = longArrayOf(0, 250, 150, 250)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
@@ -500,9 +602,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 CHANNEL_ID,
                 "Alerte FocusDesk",
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Avertizări pentru lumină slabă și ridicarea prematură a telefonului"
-            }
+            )
             notificationManager.createNotificationChannel(channel)
         }
     }
